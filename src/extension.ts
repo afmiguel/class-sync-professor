@@ -2,7 +2,7 @@
  * @file Main extension logic for the "Class Sync - Professor" VS Code extension.
  * This file contains the activation logic and command definitions for the professor's workflow.
  * @author Afonso Miguel & Gemini
- * @version 1.0.0
+ * @version 1.3.0
  */
 
 import * as vscode from 'vscode';
@@ -40,17 +40,28 @@ function runCommand(command: string, progressTitle: string): Promise<string> {
 }
 
 /**
- * The main entry point for the extension. This function is called only once
- * when the extension is activated.
+ * Generates a compact and unique alphanumeric code (base 36) from a Date object.
+ * @param targetDate The Date object for which the code will be generated.
+ * @returns A base-36 string representing the date (e.g., "kde7a1z").
+ */
+function generateUniqueCode(targetDate: Date): string {
+    const EPOCH = new Date('2000-01-01T00:00:00Z');
+    const differenceInMs = targetDate.getTime() - EPOCH.getTime();
+    const totalSeconds = Math.floor(differenceInMs / 1000);
+    return totalSeconds.toString(36);
+}
+
+
+/**
+ * The main entry point for the extension.
  * @param context The extension context provided by VS Code.
  */
 export function activate(context: vscode.ExtensionContext) {
 
     console.log('The "Class Sync - Professor" extension is now active.');
 
-    // --- STATUS BAR BUTTON VISIBILITY LOGIC ---
+    // --- LÓGICA DE VISIBILIDADE APRIMORADA ---
 
-    // 1. Create the two Status Bar buttons with the new, branded text.
     const setupButton = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100);
     setupButton.command = 'class-sync.professorSetup';
     setupButton.text = `$(sync) Class Sync: Setup`;
@@ -62,20 +73,29 @@ export function activate(context: vscode.ExtensionContext) {
     syncButton.text = `$(sync) Class Sync: Push`;
     syncButton.tooltip = 'Push updates to students';
     context.subscriptions.push(syncButton);
-
+    
     /**
-     * Checks if the current folder is a Git repository and shows/hides the appropriate buttons.
+     * Checks if the workspace is a Git repo AND has a remote configured to decide which button to show.
      */
-    function updateStatusBarVisibility() {
+    async function updateStatusBarVisibility() {
         const workspaceFolder = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
         if (workspaceFolder) {
             const gitPath = path.join(workspaceFolder, '.git');
             if (fs.existsSync(gitPath)) {
-                // If it's a Git repo, show the Push button and hide the Setup button.
-                syncButton.show();
-                setupButton.hide();
+                // The folder is a Git repo. Now, check if it has a remote 'origin'.
+                try {
+                    // This command will succeed if 'origin' exists, and fail if it doesn't.
+                    await runCommand('git remote get-url origin', '');
+                    // If we get here, the remote exists. Show the PUSH button.
+                    syncButton.show();
+                    setupButton.hide();
+                } catch (error) {
+                    // If the command fails, the remote doesn't exist. Show the SETUP button.
+                    setupButton.show();
+                    syncButton.hide();
+                }
             } else {
-                // If not, show the Setup button and hide the Push button.
+                // If .git folder doesn't exist, show the SETUP button.
                 setupButton.show();
                 syncButton.hide();
             }
@@ -85,24 +105,19 @@ export function activate(context: vscode.ExtensionContext) {
             syncButton.hide();
         }
     }
-
-    // 2. Update button visibility when the extension starts...
+    
     updateStatusBarVisibility();
-
-    // 3. ...and whenever the user opens or closes a folder.
-    context.subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(() => updateStatusBarVisibility()));
-
+    context.subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(async () => await updateStatusBarVisibility()));
 
     // --- COMMAND DEFINITIONS ---
 
-    /**
-     * Registers the command for the professor's initial setup.
-     */
     const professorSetup = vscode.commands.registerCommand('class-sync.professorSetup', async () => {
         try {
+            const suggestedRepoName = `class_${generateUniqueCode(new Date())}`;
             const repoName = await vscode.window.showInputBox({
                 prompt: 'Enter the repository name',
-                placeHolder: 'e.g., class-repo (must be created and empty on GitHub first)'
+                placeHolder: 'e.g., class-repo (must be created and empty on GitHub first)',
+                value: suggestedRepoName
             });
             if (!repoName) { return; }
 
@@ -128,20 +143,15 @@ export function activate(context: vscode.ExtensionContext) {
 
             vscode.window.showInformationMessage(`Repository configured and pushed successfully!`);
             
-            // 4. After a successful setup, update the button visibility immediately.
-            updateStatusBarVisibility();
+            await updateStatusBarVisibility();
 
         } catch (error: any) {
             vscode.window.showErrorMessage(`An error occurred: ${error.message || error}`);
         }
     });
 
-    /**
-     * Registers the command for the professor to quickly push an update.
-     */
     const professorSync = vscode.commands.registerCommand('class-sync.professorSync', async () => {
         try {
-            // First, check if there are any changes to commit.
             const status = await runCommand('git status --porcelain', 'Checking for changes...');
             if (status.trim() === '') {
                 vscode.window.showInformationMessage('No new changes to send.');
@@ -161,7 +171,4 @@ export function activate(context: vscode.ExtensionContext) {
     context.subscriptions.push(professorSetup, professorSync);
 }
 
-/**
- * This function is called when the extension is deactivated.
- */
 export function deactivate() {}
