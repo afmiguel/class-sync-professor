@@ -1,7 +1,7 @@
 {
-  "name": "class-sync",
-  "displayName": "Class Sync",
-  "description": "An extension to sync code between professor and students.",
+  "name": "class-sync-professor",
+  "displayName": "Class Sync - Professor",
+  "description": "The professor's tool for Class Sync.",
   "version": "0.0.1",
   "engines": {
     "vscode": "^1.101.0"
@@ -9,7 +9,9 @@
   "categories": [
     "Other"
   ],
-  "activationEvents": [],
+  "activationEvents": [
+    "onStartupFinished"
+],
   "main": "./dist/extension.js",
   "contributes": {
     "commands": [
@@ -20,24 +22,13 @@
       {
         "command": "class-sync.professorSync",
         "title": "Class Sync: [PROFESSOR] Push Update"
-      },
-      {
-        "command": "class-sync.studentSetup",
-        "title": "Class Sync: [STUDENT] Initial Sync / Clone"
-      },
-      {
-        "command": "class-sync.studentResync",
-        "title": "Class Sync: [STUDENT] Reset to Professor's Version"
       }
     ],
     "menus": {
       "editor/title": [
         {
           "command": "class-sync.professorSync",
-          "group": "navigation"
-        },
-        {
-          "command": "class-sync.studentResync",
+          "when": "git.initialized",
           "group": "navigation"
         }
       ]
